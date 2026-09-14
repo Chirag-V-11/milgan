@@ -6,6 +6,7 @@ import { useUser } from '@/context/UserContext';
 import UserAuthModal from './UserAuthModal';
 import CheckoutModal, { CheckoutData } from './CheckoutModal';
 import { getApiUrl } from '@/config/api';
+import { getEffectivePrice } from '@/config/pricing';
 
 export default function CartDrawer() {
   const { cart, isOpen, setIsOpen, updateQuantity, removeFromCart, cartTotal, clearCart } = useCart();
@@ -26,6 +27,13 @@ export default function CartDrawer() {
     setBookingError('');
     setBookingSuccess(false);
 
+    const isOutOfState = checkoutData.state.trim().toLowerCase() !== 'karnataka';
+    const effectiveCart = cart.map(item => {
+      const effectivePrice = getEffectivePrice(item.size, item.basePrice, isOutOfState);
+      return { ...item, effectivePrice };
+    });
+    const effectiveTotal = effectiveCart.reduce((sum, item) => sum + (item.effectivePrice * item.quantity), 0);
+
     const orderItems = cart.map(item => `${item.quantity}x ${item.size} ${item.name}`).join(', ');
 
     const payload = {
@@ -38,7 +46,7 @@ export default function CartDrawer() {
       city: checkoutData.city,
       pincode: checkoutData.pincode,
       state: checkoutData.state,
-      declaredValue: cartTotal,
+      declaredValue: effectiveTotal,
       weight: String((cart.reduce((sum, item) => sum + item.quantity, 0) * 0.5).toFixed(1)),
       packages: cart.reduce((sum, item) => sum + item.quantity, 0),
       description: orderItems,
@@ -61,10 +69,10 @@ export default function CartDrawer() {
 
         if (checkoutData.paymentMethod === 'whatsapp' || checkoutData.paymentMethod === 'cod') {
           // Format WhatsApp order message
-          const orderItemsText = cart
+          const orderItemsText = effectiveCart
             .map(
               (item, idx) =>
-                `${idx + 1}. *${item.name}* (${item.size})\n   Qty: ${item.quantity} x ₹${item.basePrice} = ₹${item.basePrice * item.quantity}`
+                `${idx + 1}. *${item.name}* (${item.size})\n   Qty: ${item.quantity} x ₹${item.effectivePrice} = ₹${item.effectivePrice * item.quantity}`
             )
             .join('\n\n');
 
@@ -74,7 +82,8 @@ export default function CartDrawer() {
             ? 'WhatsApp Order'
             : `UPI (UTR: ${checkoutData.transactionId || 'N/A'})`;
 
-          const message = `*NEW ORDER RECEIVED - MILGAN FOODS* 🌾🏺\n\n*Customer Details:*\n👤 Name: ${checkoutData.name}\n📞 Phone: ${checkoutData.phone}\n📍 Address: ${checkoutData.address}, ${checkoutData.city} - ${checkoutData.pincode}, ${checkoutData.state}\n📧 Email: ${checkoutData.email || 'N/A'}\n\n*Order Curation:*\n${orderItemsText}\n\n--------------------------------\n💰 *Subtotal:* ₹${cartTotal}\n🚚 *Shipping:* FREE\n💳 *Payment:* ${paymentDetails}\n💵 *Total Payable:* ₹${cartTotal}\n\nThank you for choosing Milgan Foods!`;
+          const deliveryType = isOutOfState ? 'Out of State Delivery (Outside Karnataka)' : 'Karnataka Intra-State';
+          const message = `*NEW ORDER RECEIVED - MILGAN FOODS* 🌾🏺\n\n*Customer Details:*\n👤 Name: ${checkoutData.name}\n📞 Phone: ${checkoutData.phone}\n📍 Address: ${checkoutData.address}, ${checkoutData.city} - ${checkoutData.pincode}, ${checkoutData.state}\n📧 Email: ${checkoutData.email || 'N/A'}\n🚚 Region: ${deliveryType}\n\n*Order Curation:*\n${orderItemsText}\n\n--------------------------------\n💰 *Subtotal:* ₹${effectiveTotal}\n🚚 *Shipping:* FREE\n💳 *Payment:* ${paymentDetails}\n💵 *Total Payable:* ₹${effectiveTotal}\n\nThank you for choosing Milgan Foods!`;
 
           const text = encodeURIComponent(message);
           window.open(`https://wa.me/918123282168?text=${text}`, '_blank');

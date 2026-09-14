@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { getEffectivePrice } from '../config/pricing';
 
 interface CartItem {
   id: string;
@@ -70,6 +71,14 @@ export default function CheckoutModal({
   const [pincode, setPincode] = useState('');
   const [state, setState] = useState('Karnataka');
   const [formError, setFormError] = useState('');
+
+  // Out of state pricing calculations
+  const isOutOfState = state.trim().toLowerCase() !== 'karnataka';
+  const effectiveCart = cart.map(item => {
+    const effectivePrice = getEffectivePrice(item.size, item.basePrice, isOutOfState);
+    return { ...item, effectivePrice };
+  });
+  const effectiveCartTotal = effectiveCart.reduce((sum, item) => sum + (item.effectivePrice * item.quantity), 0);
 
   // Payment confirmation state
   const [transactionId, setTransactionId] = useState('');
@@ -152,7 +161,7 @@ export default function CheckoutModal({
   };
 
   // UPI deep link for QR
-  const upiLink = `upi://pay?pa=${encodeURIComponent(MERCHANT_UPI_ID)}&pn=${encodeURIComponent(MERCHANT_NAME)}&am=${cartTotal}&cu=INR&tn=${encodeURIComponent('Milgan Foods Order')}`;
+  const upiLink = `upi://pay?pa=${encodeURIComponent(MERCHANT_UPI_ID)}&pn=${encodeURIComponent(MERCHANT_NAME)}&am=${effectiveCartTotal}&cu=INR&tn=${encodeURIComponent('Milgan Foods Order')}`;
   const qrUrl = `https://quickchart.io/qr?text=${encodeURIComponent(upiLink)}&size=220&margin=2&ecLevel=M&dark=124B70&light=fef9ec`;
 
   const indianStates = [
@@ -318,6 +327,16 @@ export default function CheckoutModal({
                     <option key={s} value={s} className="bg-[#1a1828] text-white">{s}</option>
                   ))}
                 </select>
+                <div className={`mt-2 p-2.5 rounded-xl border text-[10px] flex items-center gap-2 ${isOutOfState ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'}`}>
+                  <span>{isOutOfState ? '🚚' : '📍'}</span>
+                  <div>
+                    {isOutOfState ? (
+                      <span><strong>Out-of-State Delivery (Outside Karnataka):</strong> 500ml @ ₹550 | 1000ml @ ₹1050</span>
+                    ) : (
+                      <span><strong>Intra-State Delivery (Karnataka):</strong> Standard Rate Applied</span>
+                    )}
+                  </div>
+                </div>
               </div>
 
 
@@ -336,16 +355,19 @@ export default function CheckoutModal({
 
               {/* Order summary mini */}
               <div className="bg-white/[0.03] border border-white/8 rounded-2xl p-4 space-y-2">
-                <p className="text-[9px] font-black uppercase tracking-widest text-white/40 mb-3">Order Summary</p>
-                {cart.map(item => (
+                <div className="flex justify-between items-center mb-3">
+                  <p className="text-[9px] font-black uppercase tracking-widest text-white/40">Order Summary</p>
+                  {isOutOfState && <span className="text-[9px] font-black text-amber-400 uppercase tracking-widest">Out of State Rates</span>}
+                </div>
+                {effectiveCart.map(item => (
                   <div key={`${item.id}-${item.size}`} className="flex justify-between items-center text-xs">
                     <span className="text-white/70 font-medium">{item.name} <span className="text-white/30">({item.size})</span> × {item.quantity}</span>
-                    <span className="text-[#fdce47] font-black font-mono">₹{item.basePrice * item.quantity}</span>
+                    <span className="text-[#fdce47] font-black font-mono">₹{item.effectivePrice * item.quantity}</span>
                   </div>
                 ))}
                 <div className="pt-2 border-t border-white/8 flex justify-between">
                   <span className="text-[9px] font-black uppercase tracking-widest text-white/40">Total Payable</span>
-                  <span className="text-[#fdce47] font-black text-base font-mono">₹{cartTotal}</span>
+                  <span className="text-[#fdce47] font-black text-base font-mono">₹{effectiveCartTotal}</span>
                 </div>
               </div>
             </div>
@@ -364,7 +386,7 @@ export default function CheckoutModal({
                 <img src={qrUrl} alt="UPI Payment QR Code" className="w-48 h-48 object-contain" />
                 <div className="text-center mt-2">
                   <span className="text-[9px] font-black uppercase tracking-widest text-[#124B70]/60">Total Amount</span>
-                  <div className="text-2xl font-black font-mono text-[#124B70]">₹{cartTotal}</div>
+                  <div className="text-2xl font-black font-mono text-[#124B70]">₹{effectiveCartTotal}</div>
                 </div>
               </div>
 
@@ -410,7 +432,7 @@ export default function CheckoutModal({
                     className="mt-0.5 accent-amber-500 rounded"
                   />
                   <span className="text-[10px] text-white/70 font-semibold select-none leading-relaxed">
-                    I confirm that I have sent exactly <span className="text-amber-500 font-bold">₹{cartTotal}</span> to <span className="text-white font-bold">{MERCHANT_UPI_ID}</span>.
+                    I confirm that I have sent exactly <span className="text-amber-500 font-bold">₹{effectiveCartTotal}</span> to <span className="text-white font-bold">{MERCHANT_UPI_ID}</span>.
                   </span>
                 </label>
               </div>
@@ -452,7 +474,7 @@ export default function CheckoutModal({
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-white/40 font-semibold">Total</span>
-                  <span className="text-[#fdce47] font-black font-mono">₹{cartTotal}</span>
+                  <span className="text-[#fdce47] font-black font-mono">₹{effectiveCartTotal}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-white/40 font-semibold">Payment Method</span>

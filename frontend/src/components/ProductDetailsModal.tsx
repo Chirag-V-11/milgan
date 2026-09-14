@@ -6,6 +6,7 @@ import { useCart } from '@/context/CartContext';
 import UserAuthModal from './UserAuthModal';
 import CheckoutModal, { CheckoutData } from './CheckoutModal';
 import { getApiUrl } from '@/config/api';
+import { getEffectivePrice } from '@/config/pricing';
 
 interface ProductDetailsModalProps {
   product: any;
@@ -88,12 +89,19 @@ export default function ProductDetailsModal({ product, isOpen, onClose }: Produc
     setBookingError('');
     setBookingSuccess(false);
 
+    const isOutOfState = checkoutData.state.trim().toLowerCase() !== 'karnataka';
     const activeItems = quantitiesList.filter((item: any) => item.qty > 0);
     if (activeItems.length === 0) {
       setBookingError('Please select a quantity greater than 0.');
       setIsBooking(false);
       return;
     }
+
+    const effectiveItems = activeItems.map((item: any) => {
+      const unitPrice = getEffectivePrice(item.opt.size, item.optFinal, isOutOfState);
+      return { ...item, unitPrice, totalItemPrice: unitPrice * item.qty };
+    });
+    const finalOrderTotal = effectiveItems.reduce((acc: number, item: any) => acc + item.totalItemPrice, 0);
 
     const itemText = activeItems.map((item: any) => `${item.qty}x ${item.opt.size} ${product.name}`).join(', ');
     const itemWeight = activeItems.reduce((acc: number, item: any) => {
@@ -112,7 +120,7 @@ export default function ProductDetailsModal({ product, isOpen, onClose }: Produc
       city: checkoutData.city,
       pincode: checkoutData.pincode,
       state: checkoutData.state,
-      declaredValue: totalPrice,
+      declaredValue: finalOrderTotal,
       weight: String(itemWeight),
       packages: totalPackages,
       description: itemText,
@@ -133,13 +141,14 @@ export default function ProductDetailsModal({ product, isOpen, onClose }: Produc
       if (response.ok && data.success) {
         setBookingSuccess(true);
 
-        const orderItemText = activeItems.map((item: any, idx: number) => `${idx + 1}. *${product.name}* (${item.opt.size})\n   Qty: ${item.qty} x ₹${item.optFinal} = ₹${item.optFinal * item.qty}`).join('\n');
+        const orderItemText = effectiveItems.map((item: any, idx: number) => `${idx + 1}. *${product.name}* (${item.opt.size})\n   Qty: ${item.qty} x ₹${item.unitPrice} = ₹${item.totalItemPrice}`).join('\n');
         const paymentDetails = checkoutData.paymentMethod === 'cod'
           ? 'Cash on Delivery (COD)'
           : checkoutData.paymentMethod === 'whatsapp'
           ? 'WhatsApp Order'
           : `UPI (UTR: ${checkoutData.transactionId || 'N/A'})`;
-        const message = `*NEW ORDER RECEIVED - MILGAN FOODS* 🌾🏺\n\n*Customer Details:*\n👤 Name: ${checkoutData.name}\n📞 Phone: ${checkoutData.phone}\n📍 Address: ${checkoutData.address}, ${checkoutData.city} - ${checkoutData.pincode}, ${checkoutData.state}\n📧 Email: ${checkoutData.email || 'N/A'}\n\n*Order Curation:*\n${orderItemText}\n\n--------------------------------\n💰 *Subtotal:* ₹${totalPrice}\n🚚 *Shipping:* FREE\n💳 *Payment:* ${paymentDetails}\n💵 *Total Payable:* ₹${totalPrice}\n\nThank you for choosing Milgan Foods!`;
+        const deliveryType = isOutOfState ? 'Out of State Delivery (Outside Karnataka)' : 'Karnataka Intra-State';
+        const message = `*NEW ORDER RECEIVED - MILGAN FOODS* 🌾🏺\n\n*Customer Details:*\n👤 Name: ${checkoutData.name}\n📞 Phone: ${checkoutData.phone}\n📍 Address: ${checkoutData.address}, ${checkoutData.city} - ${checkoutData.pincode}, ${checkoutData.state}\n📧 Email: ${checkoutData.email || 'N/A'}\n🚚 Region: ${deliveryType}\n\n*Order Curation:*\n${orderItemText}\n\n--------------------------------\n💰 *Subtotal:* ₹${finalOrderTotal}\n🚚 *Shipping:* FREE\n💳 *Payment:* ${paymentDetails}\n💵 *Total Payable:* ₹${finalOrderTotal}\n\nThank you for choosing Milgan Foods!`;
 
         const text = encodeURIComponent(message);
         window.open(`https://wa.me/918123282168?text=${text}`, '_blank');
