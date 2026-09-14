@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import supabase from '../../config/supabase';
+import { getApiUrl } from '../../config/api';
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -29,12 +30,13 @@ export default function AdminDashboard() {
   // Fetch Products
   const fetchProducts = async () => {
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://milgan-backend.onrender.com';
+      const apiBase = getApiUrl();
       const response = await fetch(`${apiBase}/api/products?t=${Date.now()}`);
       const data = await response.json();
       setProducts(data);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Failed to fetch products:", error);
+      setMessage({ type: 'error', text: `Failed to fetch products: ${error.message || 'Connection error'}` });
     } finally {
       setFetching(false);
     }
@@ -48,7 +50,7 @@ export default function AdminDashboard() {
         return;
       }
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://milgan-backend.onrender.com';
+        const apiBase = getApiUrl();
         const response = await fetch(`${apiBase}/api/auth/verify`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
@@ -56,7 +58,8 @@ export default function AdminDashboard() {
           throw new Error('Invalid token');
         }
         fetchProducts();
-      } catch (err) {
+      } catch (err: any) {
+        console.error("Token verification failed:", err);
         localStorage.removeItem('adminToken');
         router.push('/admin/login');
       }
@@ -168,7 +171,7 @@ export default function AdminDashboard() {
       return;
     }
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://milgan-backend.onrender.com';
+      const apiBase = getApiUrl();
       const response = await fetch(`${apiBase}/api/products/${id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
@@ -176,9 +179,12 @@ export default function AdminDashboard() {
       if (response.ok) {
         setMessage({ type: 'success', text: 'Product removed successfully.' });
         fetchProducts();
+      } else {
+        const data = await response.json();
+        setMessage({ type: 'error', text: data.error || 'Failed to delete product.' });
       }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Failed to delete.' });
+    } catch (error: any) {
+      setMessage({ type: 'error', text: `Failed to delete: ${error.message || 'Connection error'}` });
     }
   };
 
@@ -194,17 +200,30 @@ export default function AdminDashboard() {
     }
 
     try {
-      const apiBase2 = process.env.NEXT_PUBLIC_API_URL || 'https://milgan-backend.onrender.com';
+      const apiBase = getApiUrl();
       const url = editingId
-        ? `${apiBase2}/api/products/${editingId}`
-        : `${apiBase2}/api/products`;
+        ? `${apiBase}/api/products/${editingId}`
+        : `${apiBase}/api/products`;
 
       const method = editingId ? 'PUT' : 'POST';
+
+      const cleanedImageUrls = (product.image_urls || []).filter((u: string) => u.trim() !== '');
+      const primaryImageUrl = cleanedImageUrls[0] || product.image_url || '';
+
+      const payload = {
+        name: product.name,
+        description: product.description,
+        image_url: primaryImageUrl,
+        image_urls: cleanedImageUrls.length > 0 ? cleanedImageUrls : (primaryImageUrl ? [primaryImageUrl] : []),
+        quantity_options: product.quantity_options,
+        amazon_url: product.amazon_url,
+        blinkit_url: product.blinkit_url
+      };
 
       const response = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ ...product, image_url: product.image_urls[0] }),
+        body: JSON.stringify(payload),
       });
 
       if (response.ok) {
@@ -214,10 +233,11 @@ export default function AdminDashboard() {
         fetchProducts();
       } else {
         const data = await response.json();
-        setMessage({ type: 'error', text: data.error || 'Operation failed.' });
+        const errorDetail = data.error || (Array.isArray(data.errors) ? data.errors.join(', ') : null) || `HTTP ${response.status} Operation failed.`;
+        setMessage({ type: 'error', text: errorDetail });
       }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'Connection error.' });
+    } catch (error: any) {
+      setMessage({ type: 'error', text: `Connection error: ${error.message || 'Server unreachable'}` });
     } finally {
       setLoading(false);
     }

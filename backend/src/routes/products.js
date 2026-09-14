@@ -49,13 +49,14 @@ router.get('/:id', publicRateLimiter, async (req, res) => {
 // Add a new product (Protected)
 router.post('/', authMiddleware, validate('productSave'), async (req, res) => {
   try {
-    const { name, description, image_url, quantity_options, amazon_url, blinkit_url } = req.body;
+    const { name, description, image_url, image_urls, quantity_options, amazon_url, blinkit_url } = req.body;
+
+    const payload = { name, description, image_url, quantity_options, amazon_url, blinkit_url };
+    if (image_urls) payload.image_urls = image_urls;
 
     const { data, error } = await supabase
       .from('products')
-      .insert([
-        { name, description, image_url, quantity_options, amazon_url, blinkit_url }
-      ])
+      .insert([payload])
       .select();
 
     if (error) throw error;
@@ -69,13 +70,16 @@ router.post('/', authMiddleware, validate('productSave'), async (req, res) => {
 router.put('/:id', authMiddleware, validate('productSave'), async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, image_url, quantity_options, amazon_url, blinkit_url } = req.body;
+    const { name, description, image_url, image_urls, quantity_options, amazon_url, blinkit_url } = req.body;
 
     console.log(`[Updating Product ${id}]`, { name });
 
+    const payload = { name, description, image_url, quantity_options, amazon_url, blinkit_url };
+    if (image_urls) payload.image_urls = image_urls;
+
     const { data, error } = await supabase
       .from('products')
-      .update({ name, description, image_url, quantity_options, amazon_url, blinkit_url })
+      .update(payload)
       .eq('id', id)
       .select();
 

@@ -68,6 +68,7 @@ const schemas = {
     name: { type: 'string', required: true, minLength: 2, maxLength: 100 },
     description: { type: 'string', required: false, maxLength: 1000 },
     image_url: { type: 'string', required: false, maxLength: 500 },
+    image_urls: { type: 'object', required: false },
     quantity_options: { type: 'object', required: true },
     amazon_url: { type: 'string', required: false, maxLength: 500 },
     blinkit_url: { type: 'string', required: false, maxLength: 500 }
