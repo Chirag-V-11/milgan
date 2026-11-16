@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const supabase = require('../config/supabase');
+const authMiddleware = require('../middleware/auth');
 const { authenticatedRateLimiter } = require('../middleware/rateLimiter');
 const { validate } = require('../middleware/validator');
 
@@ -16,42 +17,109 @@ router.post('/upload', validate('orderUpload'), async (req, res) => {
 
     // 2. Get product id from orderData.productId (or fallback to a default/cleaned string)
     const rawProductId = orderData.productId || '615df5ef';
-    const productIdClean = String(rawProductId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 8);
+    const productIdClean = String(rawProductId).replace(/[^a-zA-Z0-9]/g, '').substring(0, 8) || '615df5ef';
+    const prefix = `${presentYear}${productIdClean}`;
 
-    // 3. Get counting numbers (count of existing orders + 1)
-    const { count, error: countError } = await supabase
+    // 3. Find the highest existing sequence number used
+    const { data: recentOrders } = await supabase
+      .from('orders')
+      .select('id')
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    let maxSeq = 0;
+    if (recentOrders && recentOrders.length > 0) {
+      for (const order of recentOrders) {
+        const idStr = String(order.id);
+        if (idStr.startsWith(prefix)) {
+          const suffix = idStr.slice(prefix.length);
+          const num = parseInt(suffix, 10);
+          if (!isNaN(num) && num > maxSeq) {
+            maxSeq = num;
+          }
+        } else {
+          const match = idStr.match(/\d+$/);
+          if (match) {
+            const num = parseInt(match[0], 10);
+            if (!isNaN(num) && num > maxSeq && num < 1000000) {
+              maxSeq = num;
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Also get exact count as baseline
+    const { count } = await supabase
       .from('orders')
       .select('*', { count: 'exact', head: true });
-    
-    if (countError) throw countError;
-    const nextCount = (count || 0) + 1;
 
-    const generatedId = `${presentYear}${productIdClean}${nextCount}`;
+    let nextCount = Math.max(maxSeq + 1, (count || 0) + 1, 1);
+    let generatedId = `${prefix}${nextCount}`;
 
-    const newOrder = {
-      id: generatedId,
-      customer_name: orderData.customerName,
-      phone: orderData.mobile,
-      email: orderData.email || 'customer@example.com',
-      address: orderData.address,
-      pincode: orderData.pincode,
-      city: orderData.city,
-      state: orderData.state,
-      items: orderData.description,
-      declared_value: Number(orderData.declaredValue),
-      payment_method: orderData.paymentMethod,
-      status: 'Pending Booking'
-    };
+    // 5. Ensure uniqueness before attempting insert
+    let idExists = true;
+    let checkAttempts = 0;
+    while (idExists && checkAttempts < 50) {
+      const { data: existing } = await supabase
+        .from('orders')
+        .select('id')
+        .eq('id', generatedId)
+        .maybeSingle();
 
-    const { data: createdOrder, error } = await supabase
-      .from('orders')
-      .insert([newOrder])
-      .select()
-      .single();
+      if (!existing) {
+        idExists = false;
+      } else {
+        nextCount++;
+        generatedId = `${prefix}${nextCount}`;
+        checkAttempts++;
+      }
+    }
 
-    if (error) {
-      console.error('[Supabase Order Insert Error]', error.message);
-      throw error;
+    // 6. Insert order with retry logic for concurrent requests
+    let createdOrder = null;
+    let insertAttempts = 0;
+    const maxInsertAttempts = 5;
+
+    while (!createdOrder && insertAttempts < maxInsertAttempts) {
+      const newOrder = {
+        id: generatedId,
+        customer_name: orderData.customerName,
+        phone: orderData.mobile,
+        email: orderData.email || 'customer@example.com',
+        address: orderData.address,
+        pincode: orderData.pincode,
+        city: orderData.city,
+        state: orderData.state,
+        items: orderData.description,
+        declared_value: Number(orderData.declaredValue),
+        payment_method: orderData.paymentMethod,
+        status: 'Pending Booking'
+      };
+
+      const { data, error } = await supabase
+        .from('orders')
+        .insert([newOrder])
+        .select()
+        .single();
+
+      if (error) {
+        if (error.code === '23505' || (error.message && error.message.includes('unique constraint'))) {
+          console.warn(`[Duplicate Order ID detected] ${generatedId}, retrying with next counter...`);
+          insertAttempts++;
+          nextCount++;
+          generatedId = `${prefix}${nextCount}`;
+          continue;
+        }
+        console.error('[Supabase Order Insert Error]', error.message);
+        throw error;
+      }
+
+      createdOrder = data;
+    }
+
+    if (!createdOrder) {
+      throw new Error('Failed to create order due to concurrent ID collisions. Please try again.');
     }
 
     // Map to camelCase for frontend compatibility
@@ -87,10 +155,18 @@ router.post('/upload', validate('orderUpload'), async (req, res) => {
 
 /**
  * @route   GET /api/shipping/orders
- * @desc    Get list of all current customer orders from Supabase
- * @access  Public
+ * @desc    Get customer orders (Filter by phone/email or require Admin auth for full list)
+ * @access  Public (filtered) / Admin (full list)
  */
-router.get('/orders', async (req, res) => {
+router.get('/orders', async (req, res, next) => {
+  const { phone, email } = req.query;
+  if (!phone && !email) {
+    return authMiddleware(req, res, () => handleGetOrders(req, res));
+  }
+  return handleGetOrders(req, res);
+});
+
+async function handleGetOrders(req, res) {
   try {
     const { phone, email } = req.query;
     let query = supabase
@@ -99,7 +175,6 @@ router.get('/orders', async (req, res) => {
       .order('created_at', { ascending: false });
 
     if (phone) {
-      // Extract last 10 digits to handle country code prefixes (+91, 0, etc.) flexibly
       const digits = phone.replace(/\D/g, '');
       const last10 = digits.slice(-10);
       if (last10.length === 10) {
@@ -117,7 +192,6 @@ router.get('/orders', async (req, res) => {
       throw error;
     }
 
-    // Map to camelCase for frontend compatibility
     const mappedOrders = (orders || []).map(o => ({
       id: o.id,
       customerName: o.customer_name,
@@ -144,10 +218,10 @@ router.get('/orders', async (req, res) => {
       error: error.message
     });
   }
-});
+}
 
-// 3. PUT /api/shipping/orders/:id/status
-router.put('/orders/:id/status', validate('orderStatusUpdate'), async (req, res) => {
+// 3. PUT /api/shipping/orders/:id/status (Protected - Admin only)
+router.put('/orders/:id/status', authMiddleware, validate('orderStatusUpdate'), async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -164,7 +238,6 @@ router.put('/orders/:id/status', validate('orderStatusUpdate'), async (req, res)
       throw error;
     }
 
-    // Map to camelCase for frontend compatibility
     const responseOrder = {
       id: updatedOrder.id,
       customerName: updatedOrder.customer_name,
@@ -195,3 +268,4 @@ router.put('/orders/:id/status', validate('orderStatusUpdate'), async (req, res)
 });
 
 module.exports = router;
+
