@@ -159,8 +159,8 @@ router.post('/upload', validate('orderUpload'), async (req, res) => {
  * @access  Public (filtered) / Admin (full list)
  */
 router.get('/orders', async (req, res, next) => {
-  const { phone, email } = req.query;
-  if (!phone && !email) {
+  const { phone, email, id, orderId } = req.query;
+  if (!phone && !email && !id && !orderId) {
     return authMiddleware(req, res, () => handleGetOrders(req, res));
   }
   return handleGetOrders(req, res);
@@ -168,13 +168,16 @@ router.get('/orders', async (req, res, next) => {
 
 async function handleGetOrders(req, res) {
   try {
-    const { phone, email } = req.query;
+    const { phone, email, id, orderId } = req.query;
     let query = supabase
       .from('orders')
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (phone) {
+    if (id || orderId) {
+      const searchId = (id || orderId).trim();
+      query = query.ilike('id', searchId);
+    } else if (phone) {
       const digits = phone.replace(/\D/g, '');
       const last10 = digits.slice(-10);
       if (last10.length === 10) {

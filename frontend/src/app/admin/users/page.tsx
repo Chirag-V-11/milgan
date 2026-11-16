@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { getApiUrl } from '@/config/api';
 
 export default function AdminUsersPage() {
   const router = useRouter();
@@ -10,8 +11,18 @@ export default function AdminUsersPage() {
 
   const fetchUsers = async () => {
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://milgan-backend.onrender.com';
-      const response = await fetch(`${apiBase}/api/users/all`);
+      const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') : null;
+      const apiBase = getApiUrl();
+      const response = await fetch(`${apiBase}/api/users/all`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        }
+      });
+      if (response.status === 401) {
+        router.push('/admin/login');
+        return;
+      }
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }

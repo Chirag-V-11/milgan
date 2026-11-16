@@ -42,11 +42,19 @@ export default function AdminShippingDashboard() {
   const fetchOrders = async () => {
     setLoading(true);
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') : null;
       const apiBase = getApiUrl();
-      const response = await fetch(`${apiBase}/api/shipping/orders`);
+      const response = await fetch(`${apiBase}/api/shipping/orders`, {
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        }
+      });
       const data = await response.json();
       if (response.ok && data.success) {
         setOrders(data.orders);
+      } else if (response.status === 401) {
+        router.push('/admin/login');
       }
     } catch (err) {
       console.error('Failed to fetch orders:', err);
@@ -57,16 +65,22 @@ export default function AdminShippingDashboard() {
 
   const handleStatusChange = async (orderId: string, newStatus: 'Pending Booking' | 'Shipped' | 'Cancelled') => {
     try {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') : null;
       const apiBase = getApiUrl();
       const response = await fetch(`${apiBase}/api/shipping/orders/${orderId}/status`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ status: newStatus }),
       });
       const data = await response.json();
       if (response.ok && data.success) {
         // Update local state
         setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: newStatus } : o));
+      } else if (response.status === 401) {
+        router.push('/admin/login');
       } else {
         alert(data.error || 'Failed to update status');
       }

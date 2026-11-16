@@ -18,7 +18,7 @@ export default function CustomerTrackingPage() {
 
     try {
       const apiBase = getApiUrl();
-      const response = await fetch(`${apiBase}/api/shipping/orders`);
+      const response = await fetch(`${apiBase}/api/shipping/orders?id=${encodeURIComponent(searchAwb.trim())}`);
       
       const data = await response.json();
       if (response.ok && data.success) {
