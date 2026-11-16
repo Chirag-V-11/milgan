@@ -9,7 +9,7 @@ router.post('/generate-link', (req, res) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
-    const businessPhone = "6364893295"; 
+    const businessPhone = "918123282168"; 
     const message = `Hello, I would like to order ${productName} - ${quantity}. My details: ${userName}, ${address}.`;
     const encodedMessage = encodeURIComponent(message);
     const whatsappLink = `https://api.whatsapp.com/send?phone=${businessPhone}&text=${encodedMessage}`;

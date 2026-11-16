@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../config/supabase');
 const bcrypt = require('bcryptjs');
+const authMiddleware = require('../middleware/auth');
 const { sendOTPEmail } = require('../services/emailService');
 const { authRateLimiter } = require('../middleware/rateLimiter');
 const { validate } = require('../middleware/validator');
@@ -273,8 +274,8 @@ router.post('/login', authRateLimiter, validate('userLogin'), async (req, res) =
   }
 });
 
-// Get all Users (For Admin Dashboard)
-router.get('/all', async (req, res) => {
+// Get all Users (For Admin Dashboard - Protected)
+router.get('/all', authMiddleware, async (req, res) => {
   try {
     const { data, error } = await supabase
       .from('users')
@@ -288,8 +289,8 @@ router.get('/all', async (req, res) => {
   }
 });
 
-// Get User by Phone (Maintained for legacy lookup if needed)
-router.get('/:phone', async (req, res) => {
+// Get User by Phone (Protected - Admin only)
+router.get('/:phone', authMiddleware, async (req, res) => {
   try {
     const { data, error } = await supabase
       .from('users')
@@ -304,11 +305,15 @@ router.get('/:phone', async (req, res) => {
   }
 });
 
-// Development helper: expose pending OTPs for test scripts
+// Development helper: disabled in production
 router.get('/dev-otps', (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ error: 'Not found' });
+  }
   const pending = Array.from(pendingRegistrationStore.entries());
   const otps = Array.from(otpStore.entries());
   res.status(200).json({ pending, otps });
 });
 
 module.exports = router;
+

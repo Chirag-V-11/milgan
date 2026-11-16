@@ -7,7 +7,7 @@ const FloatingSocials = () => {
   const socials = [
     {
       name: 'WhatsApp',
-      url: 'https://wa.me/919999999999', // Placeholder number, easy for user to replace
+      url: 'https://wa.me/918123282168',
       color: 'bg-[#25D366] text-white shadow-[0_8px_30px_rgba(37,211,102,0.2)] border border-transparent',
       icon: (
         <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">

@@ -20,7 +20,7 @@
     "express": "^5.2.1",
     "fast-xml-parser": "^5.9.3",
     "jsonwebtoken": "^9.0.3",
-    "nodemailer": "^8.0.8"
+    "nodemailer": "^10.0.16"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

@@ -212,7 +212,7 @@ export default function UserAuthModal({ isOpen, onClose, onAuthenticated }: {
 
   const modalContent = (
     <div className="fixed inset-0 w-screen h-screen z-[99999] grid place-items-center p-6 bg-[#23212e]/95 backdrop-blur-xl transition-all duration-500 overflow-y-auto font-sans text-white">
-      <div className="fixed inset-0 cursor-pointer" onClick={onClose} />
+      <div className="fixed inset-0 pointer-events-none" />
 
       <div className="relative bg-[#23212e] w-full max-w-2xl rounded-[3rem] shadow-[0_50px_100px_rgba(0,0,0,0.6),0_0_80px_rgba(252,196,51,0.15)] overflow-hidden transition-all duration-700 flex flex-col md:flex-row border border-white/10 animate-in zoom-in-95 duration-500">
 

@@ -104,6 +104,9 @@ export default function Home() {
 
         <div className="relative z-10 text-center space-y-12 md:space-y-16 px-6 max-w-7xl translate-y-8 md:translate-y-12">
           <div className="space-y-4 md:space-y-6 flex flex-col items-center">
+            {/* Primary SEO Heading */}
+            <h1 className="sr-only">Milgan Foods - Pure Vedic Ghee & Traditional Bilona Ghee</h1>
+
             <div className="flex items-center justify-center">
               {/* Mobile View Logo */}
               <Image

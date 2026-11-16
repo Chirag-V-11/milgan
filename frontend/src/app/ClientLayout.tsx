@@ -96,14 +96,18 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
                 <div className="space-y-6 text-center md:text-left">
                   <h4 className="text-[11px] font-black uppercase tracking-[0.5em] text-[#124B70]/70">The Vault</h4>
                   <ul className="space-y-3">
-                    {['Products', 'Contact'].map((item) => (
-                      <li key={item}>
+                    {[
+                      { name: 'Products', href: '/#boutique' },
+                      { name: 'Contact', href: '/contact' },
+                      { name: 'Privacy Policy', href: '/privacy' },
+                      { name: 'Terms & Conditions', href: '/terms' }
+                    ].map((item) => (
+                      <li key={item.name}>
                         <Link
-                          key={item}
-                          href={item === 'Products' ? '/#boutique' : '/contact'}
+                          href={item.href}
                           className="relative text-[10px] font-black uppercase tracking-[0.4em] text-[#124B70] hover:text-[#124B70] transition-all duration-300 py-2 group/link"
                         >
-                          {item}
+                          {item.name}
                         </Link>
                       </li>
                     ))}
